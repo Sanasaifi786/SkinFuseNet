@@ -116,7 +116,7 @@ def main():
         ).to(device)
 
         # Load weights
-        ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+        ckpt = torch.load(ckpt_path, map_location=device, weights_only=True)
         model.load_state_dict(ckpt["model_state"])
         print(f"  Loaded epoch {ckpt.get('epoch', '?')} (best F1={ckpt.get('best_f1', '?'):.4f})")
 

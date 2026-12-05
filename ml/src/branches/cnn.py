@@ -13,11 +13,13 @@ class EfficientNetV2Branch(nn.Module):
     - Registers forward/backward hooks on conv_head for GradCAM visualisation
     """
 
-    def __init__(self, embed_dim=512, pretrained=True):
+    def __init__(self, embed_dim=512, pretrained=True, enable_hooks=False):
         """
         Args:
-            embed_dim  : shared embedding dimension across all branches (default 512)
-            pretrained : load ImageNet pretrained weights
+            embed_dim    : shared embedding dimension across all branches (default 512)
+            pretrained   : load ImageNet pretrained weights
+            enable_hooks : register permanent forward/backward hooks (debug only;
+                           GradCAM registers temporary hooks dynamically)
         """
         super().__init__()
 
@@ -37,14 +39,15 @@ class EfficientNetV2Branch(nn.Module):
             nn.Dropout(p=0.3),
         )
 
-        # ── GradCAM hooks ─────────────────────────────────────────────────────
+        # ── GradCAM target layer ──────────────────────────────────────────────
         # Target layer: conv_head is the last convolutional layer in EfficientNetV2
-        # GradCAM MUST target this layer — wrong layer = blank white heatmap
-        self.gradients  = None
+        # GradCAM registers temporary hooks on demand to avoid retaining graphs
+        self.gradients = None
         self.activations = None
         self.target_layer = self.backbone.conv_head
-        self.target_layer.register_forward_hook(self._forward_hook)
-        self.target_layer.register_full_backward_hook(self._backward_hook)
+        if enable_hooks:
+            self.target_layer.register_forward_hook(self._forward_hook)
+            self.target_layer.register_full_backward_hook(self._backward_hook)
 
     def _forward_hook(self, module, input, output):
         """Captures feature map activations during forward pass."""
@@ -81,7 +84,7 @@ if __name__ == "__main__":
     print("EfficientNetV2Branch — verification")
     print("=" * 55)
 
-    model = EfficientNetV2Branch(embed_dim=512, pretrained=False)
+    model = EfficientNetV2Branch(embed_dim=512, pretrained=False, enable_hooks=True)
 
     # Forward pass
     dummy = torch.randn(2, 3, 256, 256)

@@ -1,10 +1,13 @@
 """API router for the real /predict and /health endpoints."""
 
-
+import logging
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from app.schemas.predict import PredictionResponse, HealthResponse
-from app.services.inference import get_model, run_inference
+from app.core.model_loader import get_checkpoint_path
+from app.services.inference import run_inference
 
+logger = logging.getLogger("uvicorn.error")
 router = APIRouter()
 
 # Valid lesion localizations from HAM10000
@@ -17,13 +20,10 @@ VALID_LOCALIZATIONS = {
 VALID_SEX = {'male', 'female'}
 
 
-
-
-
 @router.get("/health", response_model=HealthResponse)
 def health_check():
     """Returns API health status."""
-    return HealthResponse(status="ok", model_loaded=get_model() is not None)
+    return HealthResponse(status="ok", model_loaded=get_checkpoint_path() is not None)
 
 
 @router.post("/predict", response_model=PredictionResponse)
@@ -63,19 +63,30 @@ async def predict(
         )
 
     # Validate sex
-    if sex.lower() not in VALID_SEX:
+    clean_sex = sex.strip().lower()
+    if clean_sex not in VALID_SEX:
         raise HTTPException(
             status_code=400,
             detail=f"Invalid sex '{sex}'. Must be 'male' or 'female'."
         )
 
     # Validate localization
-    if localization.lower() not in VALID_LOCALIZATIONS:
+    clean_localization = localization.strip().lower()
+    if clean_localization not in VALID_LOCALIZATIONS:
         raise HTTPException(
             status_code=400,
             detail=f"Invalid localization '{localization}'. Must be one of: {sorted(VALID_LOCALIZATIONS)}"
         )
 
     # Run only against the private trained checkpoint; no development fallback exists.
-    result = run_inference(contents, age, sex, localization)
+    try:
+        result = await run_in_threadpool(run_inference, contents, age, clean_sex, clean_localization)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.exception("Inference failed unexpectedly")
+        raise HTTPException(status_code=500, detail="Inference failed due to an internal error.") from exc
+
     return result

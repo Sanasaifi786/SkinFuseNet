@@ -117,7 +117,7 @@ export const PatientView: React.FC<PatientViewProps> = ({
               className="w-full h-full object-cover"
             />
             <div className="absolute bottom-3 left-3 bg-white/95 backdrop-blur-md px-3 py-1 rounded-full text-xs font-medium text-stone-700 border border-stone-200 shadow-xs">
-              Location: {metadata.anatomicalSite.replace('_', ' ')}
+              Location: {(metadata.anatomicalSite || 'unknown').replace(/_/g, ' ')}
             </div>
           </div>
           <p className="text-xs text-stone-500 leading-relaxed">

@@ -32,8 +32,13 @@ def evaluate_model(model, dataloader, device, output_dir="ml/reports"):
 
     with torch.no_grad():
         for batch in dataloader:
-            # Check if batch contains (images, metadata, targets)
-            if len(batch) == 3:
+            if isinstance(batch, dict):
+                images = batch["image"].to(device)
+                input_ids = batch["input_ids"].to(device)
+                attention_mask = batch["attention_mask"].to(device)
+                targets = batch["label"].to(device)
+                logits = model(images, input_ids, attention_mask)
+            elif len(batch) == 3:
                 images, metadata, targets = batch
                 images = images.to(device)
                 metadata = metadata.to(device)

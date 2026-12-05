@@ -95,9 +95,9 @@ export const PatientRecordsPage: React.FC<PatientRecordsPageProps> = ({
               <h1 className="text-lg sm:text-xl font-bold text-slate-900">
                 Patient Case History & Diagnostic Archive
               </h1>
-              <span className="flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                <CloudCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Encrypted</span>
+              <span className="flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                <CloudCheck className="w-3.5 h-3.5 text-slate-500" />
+                <span>Local Browser Storage</span>
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -216,7 +216,8 @@ export const PatientRecordsPage: React.FC<PatientRecordsPageProps> = ({
           </div>
         ) : (
           filteredRecords.map((rec) => {
-            const info = HAM10000_CLASSES[rec.prediction.topClass];
+            const info = HAM10000_CLASSES[rec.prediction?.topClass];
+            if (!info) return null;
             const isSelected = selectedForCompare.includes(rec.id);
             const selectionIndex = selectedForCompare.indexOf(rec.id);
 
@@ -299,7 +300,7 @@ export const PatientRecordsPage: React.FC<PatientRecordsPageProps> = ({
                       </span>
                       <span>•</span>
                       <span className="font-mono text-slate-600">
-                        Ø {rec.prediction.morphometrics.estimatedDiameterMm} mm
+                        Ø {rec.prediction?.morphometrics?.estimatedDiameterMm ?? '—'} mm
                       </span>
                     </div>
 
@@ -323,7 +324,7 @@ export const PatientRecordsPage: React.FC<PatientRecordsPageProps> = ({
                           >
                             <Scale className="w-3 h-3" />
                             <span>
-                              Compare with {counterpart.timestamp.split(' ')[0]} ({counterpart.prediction.morphometrics.estimatedDiameterMm}mm)
+                              Compare with {counterpart.timestamp.split(' ')[0]} ({counterpart.prediction?.morphometrics?.estimatedDiameterMm ?? '—'}mm)
                             </span>
                           </button>
                         ))}

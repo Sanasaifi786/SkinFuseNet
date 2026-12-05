@@ -6,6 +6,10 @@ pillow
 numpy
 torch
 torchvision
-transformers
+transformers==4.38.2
+huggingface-hub==0.20.3
+tokenizers==0.15.2
+safetensors==0.4.2
+timm
 opencv-python-headless
 grad-cam

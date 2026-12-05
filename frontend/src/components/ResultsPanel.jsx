@@ -137,7 +137,7 @@ export default function ResultsPanel({ result, originalImage }) {
                     : `data:image/png;base64,${result.gradcam_image}`
                 }
                 alt="Grad-CAM visual explanation"
-                className="w-full h-full object-cover mix-blend-multiply"
+                className="w-full h-full object-cover"
               />
             ) : (
               <img

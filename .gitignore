@@ -12,6 +12,7 @@ SkinFuseNet_v5_solution/
 
 # Environment folders
 venv/
+.venv/
 node_modules/
 __pycache__/
 .env

@@ -80,9 +80,9 @@ export const PatientRecordsModal: React.FC<PatientRecordsModalProps> = ({
                 <h2 className="text-lg sm:text-xl font-bold tracking-tight">
                   Patient Dermatological Case Archive
                 </h2>
-                <div className="flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">
-                  <CloudCheck className="w-3 h-3 text-emerald-400" />
-                  <span>Cloud Encrypted</span>
+                <div className="flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                  <CloudCheck className="w-3 h-3 text-slate-400" />
+                  <span>Local Storage</span>
                 </div>
               </div>
               <p

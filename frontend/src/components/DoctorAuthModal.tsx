@@ -53,7 +53,7 @@ export const DoctorAuthModal: React.FC<DoctorAuthModalProps> = ({
       setName('Dr. Sameer Maurya');
       setSpecialty('Cutaneous Oncology & AI Diagnostics');
       setInstitution('Oncology Research & Clinical Translation Center');
-      setEmail('sameermaurya97044@gmail.com');
+      setEmail('s.maurya@dermatology-research.org');
     } else {
       setName('Dr. Elena Rostova');
       setSpecialty('Dermatopathology & Melanoma Specialist');
@@ -81,7 +81,7 @@ export const DoctorAuthModal: React.FC<DoctorAuthModalProps> = ({
                 Physician Credentials & Cloud Session
               </h3>
               <p className="text-xs text-slate-500">
-                Verified clinical account settings
+                Local browser profile settings
               </p>
             </div>
           </div>

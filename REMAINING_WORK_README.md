@@ -175,7 +175,7 @@ The following files exist in the repository structure but are currently 0-byte p
 - **Selected model:** SkinFuseNet v3 until a better validated model replaces it.
 - **Private artifacts:** Keep v3 weights in an ignored local model directory (`backend/models/` or `ml/models/`). Do not add them with `git add -f`.
 - **No fake inference:** Missing weights produce `503 Model unavailable`; fabricated probabilities and synthetic heatmaps are not acceptable.
-- **Current limitation:** Grad-CAM remains unavailable until a real Grad-CAM implementation is connected to the loaded v3 model, so the response may contain `gradcam_image: null`.
+- **Grad-CAM serving:** The inference service now computes a base64 overlay from the loaded CNN target layer; runtime validation still requires the model dependencies and local checkpoint.
 
 ## 5. Weekly Milestone Roadmap Summary
 

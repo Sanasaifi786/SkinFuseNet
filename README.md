@@ -355,9 +355,8 @@ npm install
 # Create environment file
 echo "VITE_API_URL=http://localhost:8000" > .env
 
-# The frontend uses deterministic mock predictions by default until a trained
-# checkpoint is available. Set this to false to call the backend instead:
-# echo "VITE_USE_MOCK_PREDICTIONS=false" >> .env
+# Real backend predictions are enabled by default. To explicitly use demo data:
+# echo "VITE_USE_MOCK_PREDICTIONS=true" >> .env
 
 # Run development server
 npm run dev

@@ -18,13 +18,45 @@ function App() {
 
   // Real Backend Scanner State
   const [imageFile, setImageFile] = useState(null)
+  const [imagePreviewUrl, setImagePreviewUrl] = useState(null)
+  const [imageDataUrl, setImageDataUrl] = useState(null)
   const [metadata, setMetadata] = useState({ age: "", sex: "", localization: "" })
   const { predict, loading, result, error, reset } = usePrediction()
   const isReady = imageFile && metadata.age && metadata.sex && metadata.localization
 
+  useEffect(() => {
+    if (!imageFile) {
+      setImagePreviewUrl(null)
+      setImageDataUrl(null)
+      return
+    }
+    const objectUrl = URL.createObjectURL(imageFile)
+    setImagePreviewUrl(objectUrl)
+
+    let cancelled = false
+    const reader = new FileReader()
+    reader.onload = (e) => {
+      if (!cancelled && typeof e.target?.result === 'string') {
+        setImageDataUrl(e.target.result)
+      }
+    }
+    reader.readAsDataURL(imageFile)
+
+    return () => {
+      cancelled = true
+      URL.revokeObjectURL(objectUrl)
+    }
+  }, [imageFile])
+
   const [records, setRecords] = useState(() => {
-    const saved = localStorage.getItem('skinfusenet_patient_records_v3');
-    return saved ? JSON.parse(saved) : INITIAL_PATIENT_RECORDS;
+    try {
+      const saved = localStorage.getItem('skinfusenet_patient_records_v3');
+      if (!saved) return INITIAL_PATIENT_RECORDS;
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : INITIAL_PATIENT_RECORDS;
+    } catch {
+      return INITIAL_PATIENT_RECORDS;
+    }
   });
   const [toastMessage, setToastMessage] = useState(null);
 
@@ -34,20 +66,58 @@ function App() {
   };
 
   useEffect(() => {
-    localStorage.setItem('skinfusenet_patient_records_v3', JSON.stringify(records));
+    try {
+      localStorage.setItem('skinfusenet_patient_records_v3', JSON.stringify(records));
+    } catch {
+      // Ignore storage quota errors in restricted browser contexts.
+    }
   }, [records]);
 
   async function handleSubmit() {
     await predict(imageFile, metadata.age, metadata.sex, metadata.localization)
   }
 
-  // Map the backend result into the patient-facing view model.
+  const mappedMetadata = {
+    age: Number(metadata.age) || 0,
+    sex: metadata.sex || 'male',
+    anatomicalSite: (metadata.localization || 'unknown').replace(/ /g, '_'),
+    lesionDuration: '1-6 months',
+    hasItching: false,
+    hasBleeding: false,
+    hasColorChange: false,
+    hasEnlarging: false,
+    personalMelanomaHistory: false,
+    familyMelanomaHistory: false,
+    fitzpatrickSkinType: 'III',
+    previousBiopsy: false,
+  };
+
+  // Map the backend result into the patient-facing and records view model.
   const mappedPrediction = result ? {
     topClass: result.predicted_class,
-    topConfidence: (result.confidence * 100).toFixed(1),
-    classProbabilities: result.probabilities,
+    topConfidence: Number((result.confidence * 100).toFixed(1)),
+    uncertaintyScore: Number(((1 - result.confidence) * 100).toFixed(1)),
+    classProbabilities: Object.fromEntries(
+      Object.entries(result.probabilities || {}).map(([code, prob]) => [
+        code,
+        Number((Number(prob) * 100).toFixed(1))
+      ])
+    ),
+    morphometrics: {
+      estimatedDiameterMm: 0,
+      asymmetryScore: 0,
+      borderIrregularity: 0,
+      colorVarianceScore: 0,
+      samBoundaryAreaPixels: 0,
+      samPerimeterPixels: 0,
+      circularity: 0,
+    },
     recommendedAction: HAM10000_CLASSES[result.predicted_class]?.clinicalProtocol || 'Review clinically',
-    urgencyLevel: HAM10000_CLASSES[result.predicted_class]?.severity === 'malignant' ? 'critical' : 'low'
+    urgencyLevel: HAM10000_CLASSES[result.predicted_class]?.severity === 'malignant'
+      ? 'critical'
+      : HAM10000_CLASSES[result.predicted_class]?.severity === 'pre-malignant'
+      ? 'moderate'
+      : 'low'
   } : null;
 
   return (
@@ -110,7 +180,7 @@ function App() {
                         <strong>Demo / Mock Prediction:</strong> This result uses simulated data because no trained model is configured. It must not be used for clinical decisions.
                       </div>
                     )}
-                    <ResultsPanel result={result} originalImage={imageFile ? URL.createObjectURL(imageFile) : null} />
+                    <ResultsPanel result={result} originalImage={imagePreviewUrl} />
                     <div className="flex flex-col sm:flex-row gap-3">
                       <button onClick={reset} className="w-full py-2.5 text-sm font-semibold text-blue-600 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors border border-blue-200">
                         Evaluate Another Lesion
@@ -122,10 +192,11 @@ function App() {
                           patientName: `Patient`,
                           timestamp: new Date().toISOString().slice(0, 16).replace('T', ' '),
                           doctorNotes: `Predicted ${result.predicted_class} with ${(result.confidence * 100).toFixed(1)}% confidence.`,
-                          imageSrc: URL.createObjectURL(imageFile),
-                          metadata,
+                          imageSrc: imageDataUrl || imagePreviewUrl || '',
+                          metadata: mappedMetadata,
                           prediction: mappedPrediction,
-                          status: 'monitoring'
+                          status: 'monitoring',
+                          cloudSynced: false,
                         };
                         setRecords([newRecord, ...records]);
                         showToast("Saved to Patient Records");
@@ -166,7 +237,7 @@ function App() {
               </button>
             </div>
             {mappedPrediction ? (
-              <PatientView prediction={mappedPrediction} metadata={metadata} imageSrc={imageFile ? URL.createObjectURL(imageFile) : null} onSwitchToClinical={() => setActivePage('scan')} />
+              <PatientView prediction={mappedPrediction} metadata={mappedMetadata} imageSrc={imagePreviewUrl || ''} onSwitchToClinical={() => setActivePage('scan')} />
             ) : (
               <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 shadow-sm">
                 <p className="text-slate-500 text-lg mb-6">Please scan a lesion first to generate a patient consultation view.</p>

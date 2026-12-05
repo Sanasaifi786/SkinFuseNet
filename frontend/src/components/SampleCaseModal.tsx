@@ -31,10 +31,10 @@ export const SampleCaseModal: React.FC<SampleCaseModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const VALID_UPLOAD_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
+  const readImageFile = (file: File) => {
+    if (!VALID_UPLOAD_TYPES.has(file.type)) return;
     const reader = new FileReader();
     reader.onload = (evt) => {
       const dataUrl = evt.target?.result as string;
@@ -46,20 +46,17 @@ export const SampleCaseModal: React.FC<SampleCaseModalProps> = ({
     reader.readAsDataURL(file);
   };
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    readImageFile(file);
+  };
+
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     const file = e.dataTransfer.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const dataUrl = evt.target?.result as string;
-      if (dataUrl) {
-        onUploadCustomImage(dataUrl);
-        onClose();
-      }
-    };
-    reader.readAsDataURL(file);
+    readImageFile(file);
   };
 
   return (
@@ -120,7 +117,7 @@ export const SampleCaseModal: React.FC<SampleCaseModalProps> = ({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
               className="hidden"
               onChange={handleFileChange}
             />

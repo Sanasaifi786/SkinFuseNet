@@ -87,7 +87,7 @@ def save_checkpoint(
 
 def load_checkpoint(path, model, optimizer, scheduler, scaler):
     """Load full training state and return epoch, best F1, and patience."""
-    ckpt      = torch.load(path, map_location="cpu")
+    ckpt      = torch.load(path, map_location="cpu", weights_only=True)
     model.load_state_dict(ckpt["model_state"])
     optimizer.load_state_dict(ckpt["optimizer_state"])
     scheduler.load_state_dict(ckpt["scheduler_state"])
@@ -422,7 +422,7 @@ def main():
 
     # ── Final test evaluation ─────────────────────────────────────────────────
     print("\nLoading best checkpoint for test evaluation...")
-    best_ckpt = torch.load(best_ckpt_path, map_location=device)
+    best_ckpt = torch.load(best_ckpt_path, map_location=device, weights_only=True)
     model.load_state_dict(best_ckpt["model_state"])
 
     test_metrics = evaluate(

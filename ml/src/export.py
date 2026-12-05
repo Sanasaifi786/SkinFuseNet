@@ -37,9 +37,17 @@ def export_to_torchscript(
 
     if checkpoint_path and os.path.exists(checkpoint_path):
         print(f"      Loading weights from: {checkpoint_path}")
-        state_dict = torch.load(checkpoint_path, map_location=target_device)
-        if "model_state_dict" in state_dict:
-            state_dict = state_dict["model_state_dict"]
+        checkpoint = torch.load(checkpoint_path, map_location=target_device, weights_only=True)
+        if not isinstance(checkpoint, dict):
+            raise TypeError(f"Checkpoint at {checkpoint_path} must be a dictionary.")
+        state_dict = next(
+            (
+                checkpoint[key]
+                for key in ("model_state", "model_state_dict", "state_dict")
+                if key in checkpoint
+            ),
+            checkpoint,
+        )
         model.load_state_dict(state_dict)
         print("      Checkpoint weights successfully loaded!")
     else:

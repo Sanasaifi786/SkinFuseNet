@@ -1,4 +1,4 @@
-import { useState, useRef } from "react"
+import { useState, useRef, useEffect } from "react"
 import { UploadCloud, CheckCircle2 } from "lucide-react"
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024   // 10MB in bytes
@@ -9,6 +9,14 @@ function ImageUpload({ onFileSelect }) {
   const [error, setError]     = useState(null)
   const [filename, setFilename] = useState(null)
   const inputRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (preview) {
+        URL.revokeObjectURL(preview)
+      }
+    }
+  }, [preview])
 
   function validateAndSet(file) {
     setError(null)

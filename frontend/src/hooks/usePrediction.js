@@ -2,7 +2,7 @@ import { useState } from "react"
 import axios from "axios"
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000"
-const USE_MOCK_PREDICTIONS = import.meta.env.VITE_USE_MOCK_PREDICTIONS !== "false"
+const USE_MOCK_PREDICTIONS = import.meta.env.VITE_USE_MOCK_PREDICTIONS === "true"
 const MOCK_CLASSES = ["AKIEC", "BCC", "BKL", "DF", "MEL", "NV", "VASC"]
 
 function createMockPrediction(age, sex, localization) {
