@@ -1,0 +1,514 @@
+% =============================================================================
+% Cost-Aware Cascaded Inference for Skin Lesion Classification  (FIXED VERSION)
+%
+% How results get in:
+%   routers.py writes  results_macros.tex  +  tables/tab_*.tex (tabular only)  +  figs/*.pdf
+%   Until those files exist, red [TODO] markers / boxes show instead of numbers.
+%   NO number in this file is an estimate; every one comes from a saved run.
+% =============================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{multirow}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125em X}}
+
+% Red marker for anything you must fill in or verify.
+% To hide all markers in the final version, change the body to {}.
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+% ---- generated results (optional until runs finish) ----
+\IfFileExists{results_macros.tex}{\input{results_macros.tex}}{}
+\newcommand{\tabin}[1]{\IfFileExists{tables/#1.tex}{\input{tables/#1.tex}}{\todo{table #1 not generated yet}}}
+\newcommand{\figin}[2]{\IfFileExists{figs/#1.pdf}{\includegraphics[width=#2]{figs/#1.pdf}}{\fbox{\parbox{0.85\columnwidth}{\centering\todo{figure #1 not generated yet}}}}}
+
+% ---- default placeholders for every result macro (overridden by results_macros.tex) ----
+\providecommand{\rSOneGF}{\todo{GFLOPs}}   \providecommand{\rSTwoGF}{\todo{GFLOPs}}
+\providecommand{\rSOneParams}{\todo{M}}    \providecommand{\rSTwoParams}{\todo{M}}
+\providecommand{\rHardware}{\todo{CPU model, threads, batch size 1}}
+\providecommand{\rNSeeds}{\todo{n}}
+\providecommand{\rNSrc}{\todo{N}} \providecommand{\rNExt}{\todo{N}} \providecommand{\rNPat}{\todo{N}}
+\providecommand{\rBAccSrcOne}{\todo{x}} \providecommand{\rBAccSrcTwo}{\todo{x}}
+\providecommand{\rBAccExtOne}{\todo{x}} \providecommand{\rBAccExtTwo}{\todo{x}}
+\providecommand{\rEscWithin}{\todo{p}}  \providecommand{\rSaving}{\todo{s}}
+\providecommand{\rBestSrc}{\todo{router}} \providecommand{\rBestExt}{\todo{router}}
+\providecommand{\rGainOneSrc}{\todo{G}}   \providecommand{\rGainOneExt}{\todo{G}}
+\providecommand{\rGainThreeSrc}{\todo{G}} \providecommand{\rGainThreeExt}{\todo{G}}
+\providecommand{\rGainFourSrc}{\todo{G}}  \providecommand{\rGainFourExt}{\todo{G}}
+\providecommand{\rAurocOneSrc}{\todo{A}}  \providecommand{\rAurocOneExt}{\todo{A}}
+\providecommand{\rAurocFourExt}{\todo{A}}
+\providecommand{\rExtMel}{\todo{n}}
+\providecommand{\rResidual}{\todo{share of degradation remaining}}
+
+\begin{document}
+
+\title{Cost-Aware Cascaded Inference for Skin Lesion Classification: Robustness of Routing Signals Under Cross-Device Domain Shift and Incomplete Clinical Metadata}
+
+\author{\IEEEauthorblockN{Ridam \todo{full name}}
+\IEEEauthorblockA{\textit{Department of Information Technology} \\
+\textit{ABES Engineering College}\\
+Ghaziabad, India \\
+\todo{email}}
+\and
+\IEEEauthorblockN{\todo{Co-author name}}
+\IEEEauthorblockA{\textit{\todo{Department}} \\
+\textit{\todo{Institution}}\\
+\todo{City, Country} \\
+\todo{email}}
+\and
+\IEEEauthorblockN{\todo{Co-author name}}
+\IEEEauthorblockA{\textit{\todo{Department}} \\
+\textit{\todo{Institution}}\\
+\todo{City, Country} \\
+\todo{email}}
+}
+
+\maketitle
+
+\begin{abstract}
+Skin lesion classifiers intended for primary-care use must run on modest hardware and remain reliable on images that differ from their training data. Cascaded inference, in which a lightweight model answers easy cases and escalates uncertain ones to a larger model, reduces computation, but published cascades have been evaluated only in distribution and on non-dermatological benchmarks. We study a two-stage cascade for skin lesion classification that pairs a MobileNetV3-Small with a frozen DINOv2 encoder, each with a clinical-metadata branch, trained on ISIC~2019 and tested externally on smartphone images from PAD-UFES-20. We compare six routing signals, namely softmax confidence, predictive entropy, conformal prediction-set size, feature-space distance, a learned router and a metadata-availability-aware variant, in terms of accuracy--compute trade-off, error-detection quality, sensitivity to class-prevalence shift and behavior under missing clinical metadata. In distribution, the best router came within one point of the balanced accuracy of the large stage while escalating \rEscWithin{} of images, a computational saving of \rSaving{}. \todo{one sentence: under cross-device shift, did confidence-based routing degrade, and which signal was most robust?} \todo{one sentence: metadata-availability result (H3)} We discuss the implications for deployable skin lesion triage and release our protocol to support replication.
+\end{abstract}
+
+\begin{IEEEkeywords}
+skin lesion classification, cascaded inference, domain shift, foundation models, uncertainty estimation, clinical metadata
+\end{IEEEkeywords}
+
+%==========================================================
+\section{Introduction}
+%==========================================================
+Skin cancer is a common malignancy \cite{bray2024globocan}, and early detection substantially improves outcomes \todo{cite survival statistics showing the benefit of early detection}. Deep neural networks have reached dermatologist-level accuracy on curated benchmarks \cite{esteva2017dermatologist}, yet the settings that would benefit most from automated triage, such as primary-care clinics and teledermatology services in under-resourced regions, face two practical constraints. First, models must run on commodity or mobile hardware, which limits the size and cost of the network that can be applied to every image. Second, the images encountered in practice, often captured with smartphones under uncontrolled conditions, differ from the dermoscopic images on which most public benchmarks are built.
+
+Large pretrained vision models improve accuracy but are expensive to run on every input, whereas compact models are cheap but weaker on difficult lesions. Because most lesions in routine practice are easy to classify, applying the largest model uniformly wastes computation. Cascaded inference addresses this by letting a lightweight model answer most inputs and forwarding only uncertain ones to a stronger model. Recent work formalizes this idea with conformal prediction \cite{turkoglu2026cads} or trains a router on the small model's uncertainty \cite{rajoo2025routing}, and reports large computational savings at little or no loss of accuracy. Both studies, however, were validated on benchmarks drawn from the same distribution as the training data, and neither addressed dermatology.
+
+The reliability of such routing decisions under distribution shift is a distinct and unresolved question. A recent audit of a skin lesion classifier trained on dermoscopic data reported that, when transferred to smartphone images, discrimination fell and so did the quality of calibration, conformal efficiency and uncertainty-based error detection \cite{shakir2026reliability}. A cascade depends on exactly these quantities. If the small model's confidence is a poor indicator of its own errors in a new domain, the router will escalate the wrong cases, and the expected saving in computation may come at an unacceptable cost in accuracy.
+
+Adaptive cascades have thus been proposed for general and histology image classification and evaluated only in distribution, while skin lesion reliability audits evaluate a single model without a computational-cost axis. In the literature we reviewed, we did not find a study that examines whether the accuracy--compute trade-off of a lightweight-to-foundation-model cascade for skin lesions persists under cross-device shift and varying clinical-metadata availability, or which routing signals remain reliable in that setting. \todo{complete a systematic literature search before keeping this claim}
+
+We address this gap with a controlled empirical study. We build a two-stage cascade from a MobileNetV3-Small \cite{howard2019mobilenetv3} and a frozen DINOv2 encoder \cite{oquab2023dinov2}, each with a small clinical-metadata branch, train on ISIC~2019 \cite{tschandl2018ham,combalia2019bcn,codella2018isic}, and evaluate on PAD-UFES-20 \cite{pacheco2020padufes}. We test three hypotheses. \textbf{H1:} in distribution, the cascade approaches the accuracy of the large stage at a fraction of its computation. \textbf{H2:} under cross-device shift, routing based on softmax confidence degrades toward random routing, whereas signals based on conformal sets or feature-space distance degrade less. \textbf{H3:} a router that is aware of metadata availability outperforms one that is not when clinical fields are missing. We report each hypothesis whichever way the evidence falls.
+
+Our contributions are:
+\begin{itemize}
+\item An evaluation of a lightweight-to-foundation-model cascade for skin lesion classification under dermoscopy-to-smartphone domain shift, including a cost model in floating-point operations and measured CPU latency.
+\item A comparison of six routing signals on error-detection quality and on the accuracy--compute trade-off, in distribution and externally, with a prevalence-controlled sensitivity analysis.
+\item An analysis of routing behavior as clinical metadata becomes unavailable, and a secondary explanation analysis contrasting escalated and retained cases.
+\end{itemize}
+
+The rest of the paper is organized as follows. Section~II reviews related work. Section~III formulates the problem and describes the method. Section~IV details the experimental protocol. Section~V presents the results, Section~VI discusses implications and limitations, and Section~VII concludes.
+
+%==========================================================
+\section{Related Work}
+%==========================================================
+\subsection{Adaptive Inference and Cascades}
+Adaptive inference reduces average computation by varying the work done per input. Early-exit networks attach classifiers at intermediate depths so that easy inputs leave the network early \cite{teerapittayanon2016branchynet}, and cascades of separate models defer to a larger model when the first is uncertain \cite{bolukbasi2017adaptive}. Theoretical work characterizes the optimal deferral rule and shows that confidence-based deferral is often competitive but can fail under specific conditions \cite{jitkrittum2023cascade}. A post-hoc alternative bases the exit decision on the validation accuracy of samples with similar confidence \cite{mofakhami2024pcee}, and TinySaver uses a tiny model to substitute for a large one adaptively \cite{tinysaver2024}. CADS routes among models of increasing cost using conformal prediction-set size and was evaluated on PathMNIST and CIFAR-100 \cite{turkoglu2026cads}. A learned MLP router over a lightweight and a larger CNN reduced estimated compute on Tiny ImageNet, and its authors found that the penultimate-layer embedding added little beyond entropy and confidence \cite{rajoo2025routing}. In medical imaging, a unified framework combining token reduction and early exit has been proposed for vision transformers \cite{byun2026adaptive}. None of these studies evaluates routing under domain shift.
+
+\subsection{Cascades and Selective Referral in Dermatology}
+The term cascade has also been used for diagnostic decomposition. A recent study compares binary, single-stage and cascade schemes on dermoscopic images, where the cascade splits the diagnosis into stages and a tunable threshold controls sensitivity, with external clinical validation \cite{cascadederm2026}. This differs from our setting, in which stages differ in computational cost and diagnostic classes are shared. Selective referral under distribution shift has been studied using a retrieval-familiarity score computed from a ConvNeXt-Tiny classifier \cite{retrieval2026}, which is related to our feature-distance router but has no cost axis or second model.
+
+\subsection{Lightweight Skin Lesion Models}
+Compact models have been proposed for edge deployment. Knowledge distillation has been used to compress a skin cancer classifier to a few hundred kilobytes \cite{kdskin2024}, and a MobileNetV2 compressed with TensorRT has been deployed on an embedded GPU for binary skin cancer detection \cite{delgado2025wearable}. A privileged-information distillation framework trains a student under masked metadata and remains robust as clinical fields are withdrawn on PAD-UFES-20 \cite{barua2026masked}, although it was not validated on an external dataset and does not route between models.
+
+\subsection{Reliability Under Cross-Device Shift}
+A source-only multimodal classifier trained on dermoscopic data lost substantial macro-F1 on PAD-UFES-20, and its uncertainty-based error detection and selective coverage weakened externally \cite{shakir2026reliability}. That study also reported that class prevalence differs sharply between the source and external datasets, so degradation cannot be attributed to the imaging device alone. Calibration biases in medical image classifiers have been examined more broadly \cite{calibbias2023}. These works evaluate a single model and do not consider computational cost.
+
+\subsection{Clinical Metadata}
+Metadata fusion on PAD-UFES-20 includes attention-based blocks that rescale image features using encoded metadata \cite{pacheco2021metablock} and a variant designed for missing fields that trains a separate model for each availability level \cite{bouzon2025metablockse}. Masking whole clinical fields during training lets a single model span the full availability range \cite{barua2026masked}. We adopt this masking scheme.
+
+\subsection{Foundation Models for Dermatology}
+Frozen embeddings from general, medical and dermatology-specific foundation models, combined with lightweight adapters, have been benchmarked for hierarchical lesion classification \cite{yuceyalcin2026benchmark}, and efficiency-oriented dermatology foundation models have been evaluated on frozen and low-data tasks \cite{groger2024scalable}. PanDerm reports that linear probing performs comparably to full fine-tuning \cite{panderm2025}, and non-linear probing of frozen PanDerm features has been compared with fine-tuned vision transformers and fused with their features \cite{mahbod2025fusion}. These results support using a frozen encoder with a small trainable head as an inexpensive second stage.
+
+\subsection{Positioning}
+Existing cascades are untested under domain shift and outside natural and histology images. Existing skin lesion reliability studies lack a cost dimension. Existing lightweight skin models do not route to a stronger model. This paper combines these three threads in a single controlled evaluation.
+
+%==========================================================
+\section{Problem Formulation and Method}
+%==========================================================
+\subsection{Problem Setting}
+Let $x$ be a lesion image, $m$ a vector of clinical metadata with an availability mask $a\in\{0,1\}^F$ over $F$ fields, and $y\in\{1,\dots,K\}$ the diagnostic class. A source domain $\mathcal{D}_s$ is used for all training, calibration and router fitting. A target domain $\mathcal{D}_t$, which differs in acquisition device, class prevalence and metadata distribution, is used only for evaluation. A cascade consists of a cheap classifier $f_1$, an expensive classifier $f_2$, a routing score $s(x,m,a)$ and a threshold $\tau$. The cascade prediction is
+\begin{equation}
+\hat{y}(x) =
+\begin{cases}
+\hat{y}_1(x) & \text{if } s(x,m,a)\le \tau,\\
+\hat{y}_2(x) & \text{otherwise.}
+\end{cases}
+\end{equation}
+Our goal is to measure how the trade-off between accuracy and expected computation changes when $s$ is fitted on $\mathcal{D}_s$ and applied to $\mathcal{D}_t$.
+
+\subsection{Data}
+The source domain is ISIC~2019, a dermoscopic collection with age, sex and anatomical-site metadata \cite{tschandl2018ham,combalia2019bcn,codella2018isic}. The external domain is PAD-UFES-20, which contains 2{,}298 smartphone images of six diagnostic classes with a clinical questionnaire \cite{pacheco2020padufes}. We restrict the study to the six classes shared by both datasets (Table~\ref{tab:mapping}). The benign-keratosis labels are not exactly equivalent across datasets, as noted in \cite{shakir2026reliability}, and we treat this as a limitation. Only age, sex and anatomical region are used because they exist in both datasets. Region is mapped to five coarse groups: head/neck, torso, upper extremity, lower extremity and other. Hand and forearm sites are assigned to the upper extremity and foot and thigh sites to the lower extremity; palms/soles and oral/genital sites are assigned to ``other''. This mapping is approximate, particularly for hand and foot.
+
+\begin{table}[t]
+\caption{Label harmonization between source and external datasets.}
+\label{tab:mapping}
+\centering
+\small
+\begin{tabular}{lll}
+\toprule
+Harmonized class & ISIC 2019 & PAD-UFES-20 \\
+\midrule
+Melanoma (MEL) & MEL & MEL \\
+Nevus (NEV) & NV & NEV \\
+Basal cell carcinoma (BCC) & BCC & BCC \\
+Actinic keratosis (AK) & AK & ACK \\
+Squamous cell carcinoma (SCC) & SCC & SCC \\
+Benign keratosis (BK) & BKL & SEK \\
+\midrule
+Excluded & DF, VASC & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Stage 1: Lightweight Classifier}
+Stage~1 is a MobileNetV3-Small \cite{howard2019mobilenetv3}, ImageNet-pretrained and fine-tuned end to end on source images at $224\times224$ resolution. A small bias-free metadata MLP encodes $(m\odot a, a)$, and its output is added to the image representation through a learned gate, so that the image remains an unconditional base and absent metadata can only fail to contribute, following the design rationale of \cite{barua2026masked}. The backbone has \rSOneParams{}\,M parameters and costs \rSOneGF{}~GFLOPs per image, measured with a profiler (Section~IV-B).
+
+\subsection{Stage 2: Foundation-Model Classifier}
+Stage~2 uses a frozen DINOv2 ViT-S/14 encoder \cite{oquab2023dinov2} with \rSTwoParams{}\,M parameters and \rSTwoGF{}~GFLOPs per image. The class-token embedding is concatenated with the metadata representation and passed to a two-layer MLP head. Because the encoder is frozen, its features are extracted once and cached, so only the head is trained. A ViT-B encoder is evaluated as an ablation.
+
+\subsection{Calibration of Stage 1}
+Stage~1 logits $z_1$ are calibrated by temperature scaling \cite{guo2017calibration}. The temperature $T^\ast$ minimizes the negative log-likelihood on the source calibration split $\mathcal{C}$,
+\begin{equation}
+T^\ast=\arg\min_{T>0}\;-\sum_{i\in\mathcal{C}}\log\,\mathrm{softmax}\!\left(z_{1,i}/T\right)_{y_i},
+\end{equation}
+and the calibrated probabilities are $p_1(x)=\mathrm{softmax}(z_1(x)/T^\ast)$. The same $T^\ast$ is applied unchanged to the external domain.
+
+\subsection{Routing Signals}
+All routers are fitted on the source calibration split only, and a higher score means escalation. We compare the following signals.
+
+\textbf{R1, confidence.} $s(x)=1-\max_c p_{1,c}(x)$. This is the standard maximum-softmax baseline \cite{hendrycks2017baseline}.
+
+\textbf{R2, entropy.} $s(x)=-\sum_c p_{1,c}(x)\log p_{1,c}(x)$.
+
+\textbf{R3, conformal set size.} We use the adaptive prediction-set method \cite{romano2020aps,angelopoulos2021gentle}. Classes are sorted by probability, and the non-conformity score of calibration sample $i$ is the cumulative probability mass up to and including the true class,
+\begin{equation}
+\sigma_i=\sum_{l=1}^{r_i}p_{1,\pi(l)}(x_i),
+\end{equation}
+where $r_i$ is the rank of the true class. With $\hat{q}$ the $\lceil (n+1)(1-\alpha)\rceil/n$ empirical quantile of $\{\sigma_i\}$, the prediction set $\mathcal{C}_\alpha(x)$ contains the highest-probability classes whose cumulative mass first reaches $\hat{q}$, and the routing score is $s(x)=|\mathcal{C}_\alpha(x)|$. This follows the routing logic of \cite{turkoglu2026cads}. Because set sizes take only a few integer values, ties are broken by adding a small multiple of the R1 score, so that the threshold sweep yields a full curve. Coverage guarantees hold only under exchangeability, so external coverage is evaluated empirically.
+
+\textbf{R4, feature distance.} Let $\phi(x)$ be the $\ell_2$-normalized Stage~1 penultimate feature. The score is the mean distance to the $k$ nearest source training features,
+\begin{equation}
+s(x)=\frac{1}{k}\sum_{j=1}^{k}\left\lVert \phi(x)-\phi(x_{(j)})\right\rVert_2 ,
+\end{equation}
+in the spirit of nearest-neighbor out-of-distribution detection \cite{sun2022knn,lee2018mahalanobis}. The value of $k$ is chosen on the validation split.
+
+\textbf{R5, learned router.} An MLP receives the confidence, the entropy and $\phi(x)$ and is trained with the target $g(x)=\mathbb{1}[\hat{y}_2=y\wedge\hat{y}_1\neq y]$, so that it escalates only when Stage~2 corrects Stage~1 \cite{rajoo2025routing}. Because positive targets are rare, the binary cross-entropy is weighted by the inverse positive frequency.
+
+\textbf{R6, availability-aware.} A logistic model combines the R1 and R2 scores with the fraction of available metadata fields $\bar{a}=\frac{1}{F}\sum_f a_f$ and their interaction, and is fitted on the calibration split under randomly masked metadata. The aim is to let the router escalate more readily when metadata is missing and Stage~1 is therefore less informed.
+
+Two controls are included. \textbf{Random} routing escalates a uniformly random fraction of inputs, and \textbf{Oracle} routing escalates exactly the inputs on which Stage~2 is correct and Stage~1 is not. The oracle bounds what any router could achieve with these two models.
+
+\subsection{Computational Cost}
+Every input passes through Stage~1, and a fraction $p$ is escalated. The expected cost per image is
+\begin{equation}
+\bar{C}(p)=C_1+p\,C_2 ,
+\end{equation}
+where $C_1$ and $C_2$ are the per-image GFLOPs of the two stages. The computational saving relative to always using Stage~2 is therefore
+\begin{equation}
+1-\frac{\bar{C}(p)}{C_2}=1-p-\frac{C_1}{C_2},
+\end{equation}
+so any escalation rate maps directly to a saving once the two costs are measured. Sweeping $\tau$ from $-\infty$ to $+\infty$ traces an accuracy-versus-compute curve for each router. We also report measured CPU latency, because FLOPs only approximate real-device cost.
+
+\begin{algorithm}[t]
+\caption{Cascade fitting and inference}
+\label{alg:cascade}
+\begin{algorithmic}[1]
+\REQUIRE Source splits (train, validation, calibration, test); target set $\mathcal{D}_t$
+\STATE Fine-tune Stage~1 on source train; select on source validation
+\STATE Cache frozen DINOv2 features; train Stage~2 head on source train
+\STATE Fit $T^\ast$ on the calibration split; freeze it
+\STATE Fit router parameters ($\hat{q}$, $k$-NN bank, R5, R6) on the calibration split only
+\FOR{each threshold $\tau$ in a sweep}
+  \STATE Compute $s(x)$; escalate if $s(x)>\tau$; record accuracy and $\bar{C}$
+\ENDFOR
+\STATE Evaluate all curves on source test and on $\mathcal{D}_t$ without refitting
+\end{algorithmic}
+\end{algorithm}
+
+%==========================================================
+\section{Experimental Protocol}
+%==========================================================
+\subsection{Splits and Seeds}
+Source data are split at the lesion level where identifiers exist, into 70\% training, 10\% validation, 10\% calibration and router fitting, and 10\% test, stratified by class, and repeated over \rNSeeds{} random seeds. ISIC~2019 provides lesion identifiers only for part of the collection; images without an identifier are treated as individual groups, so where identifiers exist images of the same lesion never appear in more than one partition, but residual duplicates elsewhere cannot be excluded. \todo{describe any additional duplicate detection performed, for example perceptual hashing, and how many duplicates were removed} PAD-UFES-20 is used only for external testing and is never used for training, model selection, calibration, router fitting or threshold selection. Bootstrap resampling of the external set is done at the patient level.
+
+\subsection{Implementation Details}
+Images are resized to $256\times256$, cropped to $224\times224$ and normalized with ImageNet statistics. Training augmentation consists of flips, rotations up to $20^\circ$, mild scale jitter and brightness and contrast jitter, chosen to preserve lesion identity. Class imbalance is handled with inverse-frequency class weights. Table~\ref{tab:hparams} lists the configuration, which was fixed using the source validation split only. Stage~2 head training uses cached features. FLOPs were measured with a profiler on a single $224\times224$ input, and latency was measured on \rHardware{}.
+
+\begin{table}[t]
+\caption{Training configuration.}
+\label{tab:hparams}
+\centering
+\small
+\begin{tabular}{ll}
+\toprule
+Component & Setting \\
+\midrule
+Stage 1 optimizer & AdamW, cosine schedule, wd $10^{-4}$ \\
+Stage 1 learning rate & $10^{-3}$ head, $10^{-4}$ backbone \\
+Stage 1 epochs & up to 30, early stopping (patience 5) \\
+Stage 2 head & 2-layer MLP, dropout 0.3, AdamW, lr $10^{-3}$ \\
+Batch size & 64 \\
+Metadata masking & field-level, availability $r\sim U(0,1)$ \\
+Conformal level $\alpha$ & 0.10 \\
+$k$-NN neighbors $k$ & selected from $\{5,10,20,50\}$ \\
+Seeds & \rNSeeds \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Metrics}
+Because class distributions are imbalanced, the primary metrics are balanced accuracy and macro-F1. Secondary metrics are melanoma sensitivity, expected calibration error (ECE), and, for each routing signal, the area under the receiver operating characteristic curve (AUROC) for detecting Stage~1 errors. To summarize the accuracy--compute trade-off we compute the area under the balanced-accuracy-versus-escalation-rate curve for each router, $A_r=\int_0^1 \mathrm{BAcc}_r(p)\,dp$, and define the normalized routing gain
+\begin{equation}
+G_r=\frac{A_r-A_{\mathrm{rand}}}{A_{\mathrm{oracle}}-A_{\mathrm{rand}}}\in(-\infty,1],
+\end{equation}
+which equals 0 for random routing and 1 for the oracle. The shift degradation of any metric is $\Delta=\text{metric}_{\mathrm{src}}-\text{metric}_{\mathrm{ext}}$. We report mean $\pm$ standard deviation over seeds, 95\% bootstrap confidence intervals, and paired Wilcoxon signed-rank tests between routers across seeds.
+
+\subsection{Shift Analyses}
+\textbf{Prevalence.} Class prevalence differs between the two datasets, so external degradation cannot be attributed to the device alone. We repeat the analysis on class-balanced resamples of source test and external data without refitting any component, as done in \cite{shakir2026reliability}.
+
+\textbf{Metadata availability.} Metadata availability is swept by masking whole clinical fields at test time over all combinations of the three fields, and routing and accuracy are reported at each availability level.
+
+\textbf{Ablations.} We ablate the Stage~2 encoder (ViT-S versus ViT-B), the use of metadata in either stage, and temperature scaling.
+
+\subsection{Explanation Analysis}
+As a secondary analysis we compute Grad-CAM \cite{selvaraju2017gradcam} for Stage~1 and report deletion and insertion AUC, comparing cases that are escalated with cases that are retained. This analysis is descriptive and is not used for routing.
+
+%==========================================================
+\section{Results}
+%==========================================================
+\subsection{Datasets and Stage-Wise Performance}
+After harmonization the source set contains \rNSrc{} images and the external set \rNExt{} images from \rNPat{} patients (Table~\ref{tab:classes}). \todo{describe the prevalence difference between source and external data} Table~\ref{tab:stages} reports each stage evaluated alone. On the source test set Stage~1 reached a balanced accuracy of \rBAccSrcOne{} and Stage~2 \rBAccSrcTwo{}; on PAD-UFES-20 they reached \rBAccExtOne{} and \rBAccExtTwo{}, respectively. \todo{comment on macro-F1 and ECE in both domains}
+
+\begin{table}[t]
+\caption{Class distribution in the source and external datasets after harmonization.}
+\label{tab:classes}
+\centering
+\small
+\tabin{tab_dist}
+\end{table}
+
+\begin{table*}[t]
+\caption{Each stage (S1, S2) evaluated alone. Par.: parameters; BAcc: balanced accuracy.}
+\label{tab:stages}
+\centering
+\small
+\tabin{tab_stages}
+\end{table*}
+
+\subsection{Accuracy--Compute Trade-off in Distribution}
+Fig.~\ref{fig:curves} (left) shows the accuracy-versus-compute curves of all routers on the source test set, and Table~\ref{tab:routers} reports balanced accuracy at fixed escalation rates. The best router in distribution was \rBestSrc{}, which came within one point of Stage~2 at an escalation rate of \rEscWithin{}, a computational saving of \rSaving{}. The normalized routing gains of R1, R3 and R4 were \rGainOneSrc{}, \rGainThreeSrc{} and \rGainFourSrc{}, respectively. \todo{state clearly whether H1 is supported, and for which routers}
+
+\begin{figure*}[t]
+\centering
+\figin{fig1_tradeoff}{0.95\textwidth}
+\caption{Accuracy--compute trade-off of each router in distribution (left) and on PAD-UFES-20 (right).}
+\label{fig:curves}
+\end{figure*}
+
+\begin{table}[t]
+\caption{Balanced accuracy of each router at fixed escalation rates (mean over seeds).}
+\label{tab:routers}
+\centering
+\scriptsize
+\tabin{tab_fixed}
+\end{table}
+
+\subsection{Routing Under Cross-Device Shift}
+Fig.~\ref{fig:curves} (right) and Tables~\ref{tab:auroc} and~\ref{tab:prev} compare the routers on PAD-UFES-20. The AUROC of confidence for detecting Stage~1 errors was \rAurocOneSrc{} in distribution and \rAurocOneExt{} externally, against \rAurocFourExt{} for feature distance on the external set. The gain of R1 changed from \rGainOneSrc{} to \rGainOneExt{}, that of R3 from \rGainThreeSrc{} to \rGainThreeExt{}, and that of R4 from \rGainFourSrc{} to \rGainFourExt{}. The best external router was \rBestExt{}. \todo{state clearly whether H2 is supported; if it is not, say so and discuss why}
+
+\begin{table}[t]
+\caption{AUROC of each routing signal for detecting Stage~1 errors.}
+\label{tab:auroc}
+\centering
+\small
+\tabin{tab_auroc}
+\end{table}
+
+\subsection{Effect of Class-Prevalence Shift}
+Table~\ref{tab:prev} repeats the comparison on class-balanced resamples. After equalizing class prevalence, \rResidual{} of the external degradation remained. \todo{state whether the ranking of routers changed}
+
+\begin{table}[t]
+\caption{Normalized routing gain $G_r$ on full and class-balanced data.}
+\label{tab:prev}
+\centering
+\small
+\tabin{tab_gain}
+\end{table}
+
+\subsection{Robustness to Missing Metadata}
+Fig.~\ref{fig:metadata} shows balanced accuracy at a fixed escalation rate as metadata availability falls. \todo{state whether R6 outperformed R1 and R2 at low availability, and at what availability the advantage appeared or disappeared; state clearly whether H3 is supported}
+
+\begin{figure}[t]
+\centering
+\figin{fig2_metadata}{\columnwidth}
+\caption{Effect of clinical-metadata availability on routing.}
+\label{fig:metadata}
+\end{figure}
+
+\subsection{Ablations}
+Table~\ref{tab:ablation} summarizes the ablations. \todo{report the effect of the Stage~2 encoder size, of metadata in each stage, and of temperature scaling. Note that metadata may help in distribution but hurt externally if the association between age, site and diagnosis differs between datasets}
+
+\begin{table}[t]
+\caption{Ablation results (balanced accuracy at 30\% escalation, external).}
+\label{tab:ablation}
+\centering
+\small
+\tabin{tab_abl}
+\end{table}
+
+\subsection{Explanation Analysis}
+Fig.~\ref{fig:gradcam} shows Grad-CAM maps for escalated and retained cases. \todo{describe whether escalated cases show less lesion-centered attention and report deletion and insertion AUC for both groups; keep the claims descriptive}
+
+\begin{figure}[t]
+\centering
+\figin{fig3_gradcam}{\columnwidth}
+\caption{Grad-CAM for Stage~1 on escalated and retained cases.}
+\label{fig:gradcam}
+\end{figure}
+
+%==========================================================
+\section{Discussion and Limitations}
+%==========================================================
+\subsection{Implications for Deployment}
+\todo{discuss which routing signal can be trusted under shift and what that implies for a clinical triage tool. If confidence routing degraded, discuss whether a small amount of target-domain calibration data would be a practical remedy. If it did not degrade, state that the cascade is robust in this setting and discuss why.}
+
+A cascade of this kind places only the lightweight model on the device and keeps the foundation model on a server, so the saving in computation also becomes a saving in the number of images that must leave the device. This is relevant for privacy and for connectivity-limited settings. Any such system should be treated as decision support under specialist supervision, not as an autonomous diagnostic tool.
+
+\subsection{Threats to Validity}
+Only one external dataset is used, so conclusions about cross-device shift may not generalize to other devices or populations. Label harmonization is approximate, in particular for benign keratosis, and the six-class restriction excludes classes present in the source data. Prevalence shift is only partly separated from device shift by the balanced resampling. ISIC~2019 aggregates several sources and may contain residual duplicate lesions, since lesion identifiers exist for only part of it. The metadata fields available in both datasets are few and coarse, and the region mapping is approximate. FLOPs are a proxy for latency on real devices, and the measured latency is specific to the stated hardware. The number of melanoma cases in the external set (\rExtMel{}) is small, which widens confidence intervals for melanoma sensitivity. Finally, no prospective clinical validation was performed.
+
+\subsection{Ethical Considerations}
+All datasets used are publicly released for research, and no attempt was made to identify individuals. Subgroup performance across skin tones could not be assessed because neither dataset provides reliable skin-tone annotations, and this should be addressed before any clinical use.
+
+%==========================================================
+\section{Conclusion}
+%==========================================================
+\todo{restate the three contributions with the actual findings in four sentences, matching H1--H3.} This study evaluates cost-aware cascaded inference for skin lesion classification under a realistic dermoscopy-to-smartphone shift and compares six routing signals under a common protocol. Future work includes additional external datasets, on-device latency measurements across hardware, routing signals designed explicitly for domain shift, and evaluation across skin tones.
+
+\section*{Acknowledgment}
+\todo{acknowledge compute resources, project guide and funding, if any.}
+
+\begin{thebibliography}{99}
+
+\bibitem{bray2024globocan}
+F. Bray, M. Laversanne, H. Sung, J. Ferlay, R. L. Siegel, I. Soerjomataram, and A. Jemal, ``Global cancer statistics 2022: GLOBOCAN estimates of incidence and mortality worldwide for 36 cancers in 185 countries,'' \emph{CA Cancer J. Clin.}, vol. 74, no. 3, pp. 229--263, 2024.
+
+\bibitem{esteva2017dermatologist}
+A. Esteva \emph{et al.}, ``Dermatologist-level classification of skin cancer with deep neural networks,'' \emph{Nature}, vol. 542, pp. 115--118, 2017.
+
+\bibitem{pacheco2020padufes}
+A. G. C. Pacheco \emph{et al.}, ``PAD-UFES-20: A skin lesion dataset composed of patient data and clinical images collected from smartphones,'' \emph{Data in Brief}, vol. 32, Art. no. 106221, 2020.
+
+\bibitem{tschandl2018ham}
+P. Tschandl, C. Rosendahl, and H. Kittler, ``The HAM10000 dataset, a large collection of multi-source dermatoscopic images of common pigmented skin lesions,'' \emph{Sci. Data}, vol. 5, Art. no. 180161, 2018.
+
+\bibitem{combalia2019bcn}
+M. Combalia \emph{et al.}, ``BCN20000: Dermoscopic lesions in the wild,'' arXiv:1908.02288, 2019.
+
+\bibitem{codella2018isic}
+N. C. F. Codella \emph{et al.}, ``Skin lesion analysis toward melanoma detection: A challenge at the 2017 International Symposium on Biomedical Imaging (ISBI), hosted by the International Skin Imaging Collaboration (ISIC),'' in \emph{Proc. IEEE Int. Symp. Biomed. Imaging (ISBI)}, 2018, pp. 168--172.
+
+\bibitem{turkoglu2026cads}
+M. Turkoglu, T. Bary, V. Thielens, M. Dausort, and B. Macq, ``CADS: Conformal adaptive decision system for cost-efficient image classification,'' arXiv:2605.16401, 2026.
+
+\bibitem{rajoo2025routing}
+E. Rajoo, S. Landgraf, and M. Ulrich, ``Uncertainty-guided dynamic routing for cost-efficient image classification,'' in \emph{Forum Bildverarbeitung 2026 (Image Processing Forum 2026)}, T. L\"angle, Ed. Karlsruhe, Germany: KIT Scientific Publishing, 2026, pp. 91--102, doi:10.5445/IR/1000199235.
+
+\bibitem{shakir2026reliability}
+H. M. Shakir, N. Al-Imareen, M. Al-Saidi, and M. Zalfani, ``Reliability-audited explainable AI for multi-class skin-lesion triage under cross-device domain shift,'' \emph{Diagnostics}, vol. 16, no. 20, Art. no. 3368, 2026.
+
+% Removed because it was never cited in the text. Restore and cite it (e.g. in II-B) if relevant:
+% \bibitem{liu2026skincure}
+% Y. Liu, J. Zhang, Y. Zhang, H. Zou, and S. Peng, ``Skin-CURE: A multi-source cross-dataset benchmark and referral framework for skin disease image diagnosis,'' in \emph{Proc. IEEE Int. Conf. Bioinformatics and Biomedicine (BIBM)}, 2026.
+
+\bibitem{barua2026masked}
+A. Barua, M. M. A. Khan, A. Iktidar, and M. S. Islam, ``Masked privileged-information distillation for multimodal skin lesion classification under missing clinical metadata,'' arXiv:2610.03991, 2026.
+
+\bibitem{pacheco2021metablock}
+A. G. C. Pacheco and R. A. Krohling, ``An attention-based mechanism to combine images and metadata in deep learning models applied to skin cancer classification,'' \emph{IEEE J. Biomed. Health Inform.}, vol. 25, no. 9, pp. 3554--3563, 2021.
+
+\bibitem{bouzon2025metablockse}
+P. H. G. Bouzon, W. F. da Rocha, L. A. Souza Jr., and A. G. C. Pacheco, ``MetaBlock-SE: A method to deal with missing metadata in multimodal skin cancer classification,'' \emph{IEEE J. Biomed. Health Inform.}, vol. 29, pp. 8855--8862, 2025.
+
+\bibitem{jitkrittum2023cascade}
+W. Jitkrittum, N. Gupta, A. K. Menon, H. Narasimhan, A. S. Rawat, and S. Kumar, ``When does confidence-based cascade deferral suffice?'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2023.
+
+\bibitem{mofakhami2024pcee}
+M. Mofakhami, R. Bayat, I. Mitliagkas, J. Monteiro, and V. Zantedeschi, ``Performance control in early exiting to deploy large models at the same cost of smaller ones,'' in \emph{ICML Workshop on Efficient Systems for Foundation Models (ES-FoMo-II)}, 2024, arXiv:2412.19325.
+
+\bibitem{teerapittayanon2016branchynet}
+S. Teerapittayanon, B. McDanel, and H. T. Kung, ``BranchyNet: Fast inference via early exiting from deep neural networks,'' in \emph{Proc. Int. Conf. Pattern Recognit. (ICPR)}, 2016, pp. 2464--2469.
+
+\bibitem{bolukbasi2017adaptive}
+T. Bolukbasi \emph{et al.}, ``Adaptive neural networks for efficient inference,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2017, pp. 527--536.
+
+\bibitem{tinysaver2024}
+Q. Wang, B. Cardiff, A. Frapp\'e, B. Larras, and D. John, ``Tiny models are the computational saver for large models,'' arXiv:2403.17726, 2024.
+
+\bibitem{byun2026adaptive}
+J. Y. Byun, H. Lee, J. Shuff, R. Venkatesh, N. S. Shekhawat, K. S. Parikh, and R. Chellappa, ``Adaptive inference for medical vision transformers: Token reduction or early exit?'' in \emph{Proc. Medical Imaging with Deep Learning (MIDL)}, PMLR, vol. 315, 2026, pp. 2171--2191.
+
+\bibitem{cascadederm2026}
+E. S. Kozachok, S. S. Seregin, A. V. Kozachok, I. P. Latyshev, and O. I. Samovarov, ``Cascade classification of dermoscopic images of skin neoplasms with controllable sensitivity and external clinical validation,'' arXiv:2606.13135, 2026.
+
+\bibitem{retrieval2026}
+\todo{authors}, ``Retrieval familiarity for selective referral in dermoscopic classification: An external evaluation under distribution shift,'' \emph{Int. J. Adv. Comput. Sci. Appl. (IJACSA)}, vol. 17, no. 10, 2026. \todo{this entry was missing from the pasted bibliography; add the authors and verify it exists}
+
+\bibitem{calibbias2023}
+\todo{authors}, ``Towards unraveling calibration biases in medical image analysis,'' arXiv:2305.05101, 2023. \todo{this entry was missing from the pasted bibliography; add the authors and verify it exists}
+
+\bibitem{kdskin2024}
+N. Islam, K. M. Hasib, F. A. Joti, A. Karim, and S. Azam, ``Leveraging knowledge distillation for lightweight skin cancer classification: Balancing accuracy and computational efficiency,'' arXiv:2406.17051, 2024.
+
+\bibitem{delgado2025wearable}
+J. M. Delgado-L\'opez \emph{et al.}, ``Model compression engine for wearable devices skin cancer diagnosis,'' arXiv:2507.17125, 2025.
+
+\bibitem{yuceyalcin2026benchmark}
+F. Yuceyalcin, A. Yilmaz, and B. Temelkuran, ``A hierarchical benchmark of foundation models for dermatology,'' arXiv:2601.12382, 2026.
+
+\bibitem{groger2024scalable}
+F. Gr\"oger \emph{et al.}, ``Towards scalable foundation models for digital dermatology,'' in \emph{Proc. Mach. Learn. for Health (ML4H), Findings Track}, 2024, arXiv:2411.05514.
+
+\bibitem{panderm2025}
+S. Yan \emph{et al.}, ``A multimodal vision foundation model for clinical dermatology,'' \emph{Nat. Med.}, vol. 31, no. 8, pp. 2691--2702, 2025.
+
+\bibitem{mahbod2025fusion}
+A. Mahbod, R. Ecker, and R. Woitek, ``Fusion of foundation and vision transformer model features for dermatoscopic image classification,'' arXiv:2505.16338, 2025.
+
+\bibitem{oquab2023dinov2}
+M. Oquab \emph{et al.}, ``DINOv2: Learning robust visual features without supervision,'' arXiv:2304.07193, 2023.
+
+\bibitem{howard2019mobilenetv3}
+A. Howard \emph{et al.}, ``Searching for MobileNetV3,'' in \emph{Proc. IEEE/CVF Int. Conf. Comput. Vis. (ICCV)}, 2019, pp. 1314--1324.
+
+\bibitem{selvaraju2017gradcam}
+R. R. Selvaraju \emph{et al.}, ``Grad-CAM: Visual explanations from deep networks via gradient-based localization,'' in \emph{Proc. IEEE Int. Conf. Comput. Vis. (ICCV)}, 2017, pp. 618--626.
+
+\bibitem{guo2017calibration}
+C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, ``On calibration of modern neural networks,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2017, pp. 1321--1330.
+
+\bibitem{angelopoulos2021gentle}
+A. N. Angelopoulos and S. Bates, ``A gentle introduction to conformal prediction and distribution-free uncertainty quantification,'' arXiv:2107.07511, 2021.
+
+\bibitem{romano2020aps}
+Y. Romano, M. Sesia, and E. J. Cand\`es, ``Classification with valid and adaptive coverage,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2020.
+
+\bibitem{hendrycks2017baseline}
+D. Hendrycks and K. Gimpel, ``A baseline for detecting misclassified and out-of-distribution examples in neural networks,'' in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2017.
+
+\bibitem{lee2018mahalanobis}
+K. Lee, K. Lee, H. Lee, and J. Shin, ``A simple unified framework for detecting out-of-distribution samples and adversarial attacks,'' in \emph{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)}, 2018.
+
+\bibitem{sun2022knn}
+Y. Sun, Y. Ming, X. Zhu, and Y. Li, ``Out-of-distribution detection with deep nearest neighbors,'' in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, 2022.
+
+\end{thebibliography}
+
+\end{document}
