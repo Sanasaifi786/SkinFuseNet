@@ -1,0 +1,62 @@
+{
+  "seed": 0,
+  "temperature": 0.771692,
+  "router": "R2",
+  "tau_percentile": 0.7,
+  "classes": [
+    "MEL",
+    "NEV",
+    "BCC",
+    "AK",
+    "SCC",
+    "BK"
+  ],
+  "regions": [
+    "head_neck",
+    "torso",
+    "upper_ext",
+    "lower_ext",
+    "other"
+  ],
+  "region_map": {
+    "head_neck": "head_neck",
+    "torso": "torso",
+    "upper_ext": "upper_ext",
+    "lower_ext": "lower_ext",
+    "other": "other",
+    "head/neck": "head_neck",
+    "anterior torso": "torso",
+    "posterior torso": "torso",
+    "lateral torso": "torso",
+    "upper extremity": "upper_ext",
+    "lower extremity": "lower_ext",
+    "palms/soles": "other",
+    "oral/genital": "other",
+    "face": "head_neck",
+    "nose": "head_neck",
+    "ear": "head_neck",
+    "lip": "head_neck",
+    "scalp": "head_neck",
+    "neck": "head_neck",
+    "chest": "torso",
+    "back": "torso",
+    "abdomen": "torso",
+    "arm": "upper_ext",
+    "forearm": "upper_ext",
+    "hand": "upper_ext",
+    "thigh": "lower_ext",
+    "foot": "lower_ext"
+  },
+  "age_norm": [
+    55.0,
+    20.0
+  ],
+  "stage2_config": {
+    "feat_mode": "last4_patch",
+    "feat_dim": 1920,
+    "hidden": 512,
+    "dropout": 0.5,
+    "std_feat": true
+  },
+  "tau": 1.049196
+}

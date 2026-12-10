@@ -70,12 +70,21 @@ function resizeImageFile(file, maxWidth, maxHeight) {
   })
 }
 
+export async function fetchModels() {
+  try {
+    const response = await axios.get(`${BASE_URL}/models`)
+    return Array.isArray(response.data) ? response.data : []
+  } catch {
+    return []
+  }
+}
+
 export function usePrediction() {
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
 
-  async function predict(imageFile, age, sex, localization) {
+  async function predict(imageFile, age, sex, localization, model = "skinfusenet") {
     setLoading(true)
     setError(null)
     setResult(null)
@@ -87,17 +96,23 @@ export function usePrediction() {
         return
       }
 
-      // 1. Resize image client-side to drastically reduce upload payload
-      const resizedFile = await resizeImageFile(imageFile, 256, 256)
-
-      // 2. Build FormData
       const form = new FormData()
-      form.append("image", resizedFile)
-      form.append("age", age)
-      form.append("sex", sex)
-      form.append("localization", localization)
+      form.append("model", model)
 
-      // 3. Submit
+      if (model === "cascade") {
+        // Send original upload so backend applies exact 256x256 bilinear + 224 center-crop
+        form.append("image", imageFile)
+        if (age !== "" && age !== null && age !== undefined) form.append("age", age)
+        if (sex) form.append("sex", sex)
+        if (localization) form.append("region", localization)
+      } else {
+        const resizedFile = await resizeImageFile(imageFile, 256, 256)
+        form.append("image", resizedFile)
+        form.append("age", age)
+        form.append("sex", sex)
+        form.append("localization", localization)
+      }
+
       const response = await axios.post(`${BASE_URL}/predict`, form)
       setResult(response.data)
       console.log("API response:", response.data)

@@ -3,11 +3,15 @@ import { ShieldAlert, AlertTriangle, ShieldCheck } from 'lucide-react';
 
 const CLASS_NAMES = {
   AKIEC: { fullName: 'Actinic Keratosis', severity: 'pre-malignant', protocol: 'Requires localized treatment (cryotherapy/topical) and vigilant monitoring to prevent squamous cell carcinoma progression.' },
+  AK: { fullName: 'Actinic Keratosis', severity: 'pre-malignant', protocol: 'Requires localized treatment (cryotherapy/topical) and vigilant monitoring to prevent squamous cell carcinoma progression.' },
   BCC: { fullName: 'Basal Cell Carcinoma', severity: 'malignant', protocol: 'Schedule biopsy. Surgical excision is typically curative, but prompt intervention prevents local tissue destruction.' },
   BKL: { fullName: 'Benign Keratosis', severity: 'benign', protocol: 'No immediate action required. Routine annual full-body skin check recommended.' },
+  BK: { fullName: 'Benign Keratosis', severity: 'benign', protocol: 'No immediate action required. Routine annual full-body skin check recommended.' },
   DF: { fullName: 'Dermatofibroma', severity: 'benign', protocol: 'Benign fibroblastic proliferation. Reassure patient; no excision necessary unless symptomatic.' },
   MEL: { fullName: 'Melanoma', severity: 'malignant', protocol: 'URGENT: Immediate excision biopsy required. Perform full lymph node examination. High risk of metastasis.' },
   NV: { fullName: 'Melanocytic Nevus', severity: 'benign', protocol: 'Standard benign mole. Monitor for changes using ABCDE criteria.' },
+  NEV: { fullName: 'Melanocytic Nevus', severity: 'benign', protocol: 'Standard benign mole. Monitor for changes using ABCDE criteria.' },
+  SCC: { fullName: 'Squamous Cell Carcinoma', severity: 'malignant', protocol: 'Prompt biopsy and surgical excision recommended to prevent local invasion or metastasis.' },
   VASC: { fullName: 'Vascular Lesion', severity: 'benign', protocol: 'Benign vascular anomaly. Laser therapy is an option for cosmetic concerns, but medically safe.' },
 };
 
@@ -69,6 +73,27 @@ export default function ResultsPanel({ result, originalImage }) {
           </div>
         </div>
       </div>
+
+      {/* Cascade routing telemetry & stage badge */}
+      {result.model === 'cascade' && (
+        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span
+            className={`px-2.5 py-1 rounded-full font-bold ${
+              result.escalated
+                ? 'bg-indigo-100 text-indigo-800 border border-indigo-200'
+                : 'bg-teal-100 text-teal-800 border border-teal-200'
+            }`}
+          >
+            {result.escalated ? 'Escalated to Stage 2' : 'Answered by Stage 1'}
+          </span>
+          <div className="flex flex-wrap items-center gap-3 text-slate-600 font-mono">
+            <span>score: {Number(result.router_score).toFixed(3)}</span>
+            <span>tau: {Number(result.threshold).toFixed(3)}</span>
+            <span>cost: {Number(result.est_gflops).toFixed(3)} GFLOPs</span>
+          </div>
+          <span className="text-[11px] text-slate-500">Decision support only — verify clinically.</span>
+        </div>
+      )}
 
       {/* Clinical Action Recommendation */}
       <div
@@ -153,7 +178,9 @@ export default function ResultsPanel({ result, originalImage }) {
       {/* Class Probabilities Distribution */}
       <div className="space-y-3 pt-2 border-t border-slate-100">
         <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-3">
-          Probability Distribution Across HAM10000 7 Classes:
+          {result.model === 'cascade'
+            ? 'Probability Distribution Across 6 Harmonized Classes:'
+            : 'Probability Distribution Across HAM10000 7 Classes:'}
         </span>
         <div className="space-y-2 text-xs">
           {sortedProbabilities.map(([key, value]) => {

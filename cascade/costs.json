@@ -1,0 +1,21 @@
+{
+  "s1": {
+    "params_m": 1.0089,
+    "gflops": 0.0581,
+    "ms": 10.093
+  },
+  "s2_vits": {
+    "params_m": 23.0807,
+    "gflops": 6.1384,
+    "ms": 70.187
+  },
+  "s2_vitb": {
+    "params_m": 88.1944,
+    "gflops": 23.1905,
+    "ms": 178.604
+  },
+  "hardware": "12th Gen Intel(R) Core(TM) i5-12450H | threads=4 | torch=2.14.1+cu130",
+  "threads": 4,
+  "torch_version": "2.14.1+cu130",
+  "flops_convention": "fvcore_mac_1_flop"
+}

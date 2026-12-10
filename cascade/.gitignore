@@ -1,0 +1,25 @@
+# Datasets, caches, extracted features, and model weights (never commit)
+data/
+cache256/
+*.npy
+*.npz
+*.pt
+*.pth
+*.zip
+
+# Generated split CSVs
+source_split_seed*.csv
+external.csv
+
+# Python / OS / LaTeX build artifacts
+__pycache__/
+*.pyc
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.synctex.gz
+.DS_Store
+Thumbs.db

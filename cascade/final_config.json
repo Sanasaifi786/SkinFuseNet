@@ -1,0 +1,62 @@
+{
+  "version": "v2",
+  "seed_count_target": 3,
+  "stage1": {
+    "arch": "mobilenet_v3_small",
+    "img_size": 224,
+    "aug": "v1",
+    "epochs": 50,
+    "patience": 10,
+    "warmup_epochs": 2,
+    "bs": 64,
+    "backbone_lr": 0.0003,
+    "head_lr": 0.001,
+    "weight_decay": 0.01,
+    "label_smoothing": 0.1,
+    "weight_mode": "sqrt",
+    "ema_decay": 0.999,
+    "grad_clip": 1.0,
+    "use_meta": true
+  },
+  "stage2": {
+    "arch": "vits14",
+    "feat_mode": "last4_patch",
+    "feat_dim": 1920,
+    "frozen_encoder": true,
+    "img_size": 224,
+    "std_feat": true,
+    "hidden": 512,
+    "dropout": 0.5,
+    "epochs": 100,
+    "patience": 10,
+    "bs": 256,
+    "lr": 0.0003,
+    "weight_decay": 0.01,
+    "loss_mode": "logit_adj",
+    "label_smoothing": 0.0,
+    "use_meta": true
+  },
+  "stage2_ablation_vitb14": {
+    "arch": "vitb14",
+    "feat_mode": "last4",
+    "feat_dim": 3072,
+    "frozen_encoder": true,
+    "img_size": 224,
+    "std_feat": true,
+    "hidden": 512,
+    "dropout": 0.3,
+    "epochs": 100,
+    "patience": 10,
+    "bs": 256,
+    "lr": 0.0003,
+    "weight_decay": 0.01,
+    "loss_mode": "logit_adj",
+    "label_smoothing": 0.0,
+    "use_meta": true
+  },
+  "gates": {
+    "G1_stage2_minus_stage1_val_target": 0.02,
+    "G2_stage1_val_target": 0.65,
+    "case": "Case B (0 <= S2 - S1 < 0.02; Stage 2 slightly ahead of Stage 1 on val)"
+  }
+}

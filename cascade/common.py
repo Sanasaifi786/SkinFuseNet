@@ -18,7 +18,9 @@ FIELD_DIMS = [1, 1, 5]          # age, sex, region (one-hot)
 META_DIM = sum(FIELD_DIMS)      # 7
 AGE_MEAN, AGE_STD = 55.0, 20.0
 MEAN, STD = [0.485, 0.456, 0.406], [0.229, 0.224, 0.225]
-CACHE_DIR = "cache256"
+DATA_ROOT = "C:/Users/samee/Downloads/cascade_data"
+CACHE_DIR = f"{DATA_ROOT}/cache256"
+FEATS_DIR = f"{DATA_ROOT}/feats"
 
 # all 8 field-availability combinations (age, sex, region) used for the availability sweep
 MASK_COMBOS = ["".join(map(str, c)) for c in itertools.product([0, 1], repeat=3)]
@@ -65,22 +67,34 @@ def combo_to_tensor(combo, n, device):
 
 
 # ----------------------------------------------------------------------------- data
-def get_tf(train):
+def get_tf(train, img_size=224, aug="v1"):
     if train:
+        if aug == "strong":
+            return T.Compose([
+                T.RandomResizedCrop(img_size, scale=(0.5, 1.0)),
+                T.RandomHorizontalFlip(), T.RandomVerticalFlip(), T.RandomRotation(20),
+                T.ColorJitter(brightness=0.3, contrast=0.3, saturation=0.3, hue=0.05),
+                T.RandomApply([T.GaussianBlur(kernel_size=3, sigma=(0.1, 1.5))], p=0.2),
+                T.ToTensor(), T.Normalize(MEAN, STD),
+                T.RandomErasing(p=0.25)])
         return T.Compose([
-            T.RandomResizedCrop(224, scale=(0.8, 1.0)),
+            T.RandomResizedCrop(img_size, scale=(0.8, 1.0)),
             T.RandomHorizontalFlip(), T.RandomVerticalFlip(), T.RandomRotation(20),
             T.ColorJitter(brightness=0.2, contrast=0.2),
             T.ToTensor(), T.Normalize(MEAN, STD)])
+    if img_size != 224:
+        resize_sz = int(round(img_size * 256 / 224))
+        return T.Compose([T.Resize(resize_sz, interpolation=T.InterpolationMode.BILINEAR),
+                          T.CenterCrop(img_size), T.ToTensor(), T.Normalize(MEAN, STD)])
     return T.Compose([T.CenterCrop(224), T.ToTensor(), T.Normalize(MEAN, STD)])
 
 
 class LesionDS(Dataset):
-    def __init__(self, df, train=False):
+    def __init__(self, df, train=False, img_size=224, aug="v1"):
         self.paths = [cache_path(i) for i in df["image"]]
         self.y = df["label"].map(CLASS_TO_ID).values
         self.m, self.a = encode_meta(df)
-        self.tf = get_tf(train)
+        self.tf = get_tf(train, img_size=img_size, aug=aug)
 
     def __len__(self):
         return len(self.paths)
@@ -125,21 +139,33 @@ class Stage1(nn.Module):
 
 
 class Stage2Head(nn.Module):
-    def __init__(self, in_dim, use_meta=True):
+    def __init__(self, in_dim, use_meta=True, hidden=256, dropout=0.3, std_feat=False):
         super().__init__()
         self.use_meta = use_meta
+        self.std_feat = std_feat
+        if std_feat:
+            self.register_buffer("feat_mu", torch.zeros(1, in_dim))
+            self.register_buffer("feat_sd", torch.ones(1, in_dim))
         if use_meta:
             self.meta = MetaEncoder(64)
         d = in_dim + (64 if use_meta else 0)
-        self.mlp = nn.Sequential(nn.Linear(d, 256), nn.ReLU(), nn.Dropout(0.3), nn.Linear(256, K))
+        self.mlp = nn.Sequential(nn.Linear(d, hidden), nn.ReLU(), nn.Dropout(dropout), nn.Linear(hidden, K))
 
     def forward(self, f, m, a):
+        if self.std_feat:
+            f = (f - self.feat_mu) / self.feat_sd
         if self.use_meta:
             f = torch.cat([f, self.meta(m, a)], 1)
         return self.mlp(f)
 
 
-def class_weights(y):
+def class_weights(y, mode="inv"):
     cnt = np.bincount(y, minlength=K).astype(float)
-    w = cnt.sum() / (K * np.maximum(cnt, 1))
+    if mode == "sqrt":
+        w = np.sqrt(cnt.sum() / np.maximum(cnt, 1))
+        w = w / w.mean()
+    elif mode == "none":
+        w = np.ones(K, dtype=float)
+    else:
+        w = cnt.sum() / (K * np.maximum(cnt, 1))
     return torch.tensor(w, dtype=torch.float32)

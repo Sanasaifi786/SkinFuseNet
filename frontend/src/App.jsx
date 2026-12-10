@@ -2,7 +2,7 @@ import { useState, useEffect } from "react"
 import DisclaimerBanner from "./components/DisclaimerBanner"
 import ImageUpload from "./components/ImageUpload"
 import MetadataForm from "./components/MetadataForm"
-import { usePrediction } from "./hooks/usePrediction"
+import { usePrediction, fetchModels } from "./hooks/usePrediction"
 import ResultsPanel from "./components/ResultsPanel"
 import { Header } from "./components/Header"
 import { SkinFuseNetDashboard } from './components/SkinFuseNetDashboard';
@@ -20,9 +20,22 @@ function App() {
   const [imageFile, setImageFile] = useState(null)
   const [imagePreviewUrl, setImagePreviewUrl] = useState(null)
   const [imageDataUrl, setImageDataUrl] = useState(null)
+  const [selectedModel, setSelectedModel] = useState("cascade")
+  const [models, setModels] = useState([
+    { id: "skinfusenet", name: "SkinFuseNet v3 (7-Class)", description: "Multimodal ConvNeXt + ClinicalBERT fusion." },
+    { id: "cascade", name: "Cost-Aware Cascade (6-Class)", description: "MobileNetV3-S -> DINOv2 ViT-S/14 selective escalation." },
+  ])
   const [metadata, setMetadata] = useState({ age: "", sex: "", localization: "" })
   const { predict, loading, result, error, reset } = usePrediction()
-  const isReady = imageFile && metadata.age && metadata.sex && metadata.localization
+  const isReady = selectedModel === "cascade"
+    ? Boolean(imageFile)
+    : Boolean(imageFile && metadata.age && metadata.sex && metadata.localization)
+
+  useEffect(() => {
+    fetchModels().then((list) => {
+      if (list.length > 0) setModels(list)
+    })
+  }, [])
 
   useEffect(() => {
     if (!imageFile) {
@@ -74,7 +87,7 @@ function App() {
   }, [records]);
 
   async function handleSubmit() {
-    await predict(imageFile, metadata.age, metadata.sex, metadata.localization)
+    await predict(imageFile, metadata.age, metadata.sex, metadata.localization, selectedModel)
   }
 
   const mappedMetadata = {
@@ -155,10 +168,28 @@ function App() {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               <div className="lg:col-span-5 space-y-4">
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm space-y-1.5">
+                  <label htmlFor="model-select" className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Model
+                  </label>
+                  <select
+                    id="model-select"
+                    value={selectedModel}
+                    onChange={(e) => { setSelectedModel(e.target.value); reset(); }}
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-medium text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-blue-400"
+                  >
+                    {models.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                  <p className="text-[11px] text-slate-500">
+                    {models.find((m) => m.id === selectedModel)?.description} · Decision support only.
+                  </p>
+                </div>
                 <ImageUpload onFileSelect={setImageFile} />
               </div>
               <div className="lg:col-span-7 space-y-6">
-                <MetadataForm values={metadata} onChange={setMetadata} />
+                <MetadataForm values={metadata} onChange={setMetadata} optional={selectedModel === "cascade"} />
 
                 <button
                   onClick={handleSubmit}

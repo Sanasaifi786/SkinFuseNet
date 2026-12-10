@@ -18,12 +18,13 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import StratifiedGroupKFold
 
+DATA_ROOT = "C:/Users/samee/Downloads/cascade_data"
 CONFIG = dict(
-    isic_gt="data/isic2019/ISIC_2019_Training_GroundTruth.csv",
-    isic_meta="data/isic2019/ISIC_2019_Training_Metadata.csv",
-    isic_img_dir="data/isic2019/ISIC_2019_Training_Input",
-    pad_meta="data/pad_ufes_20/metadata.csv",
-    pad_img_dir="data/pad_ufes_20/images",   # flatten the imgs_part_* folders here
+    isic_gt=f"{DATA_ROOT}/isic2019/ISIC_2019_Training_GroundTruth.csv",
+    isic_meta=f"{DATA_ROOT}/isic2019/ISIC_2019_Training_Metadata.csv",
+    isic_img_dir=f"{DATA_ROOT}/isic2019/ISIC_2019_Training_Input",
+    pad_meta=f"{DATA_ROOT}/pad_ufes_20/metadata.csv",
+    pad_img_dir=f"{DATA_ROOT}/pad_ufes_20/images",   # flatten the imgs_part_* folders here
 )
 
 CLASSES = ["MEL", "NEV", "BCC", "AK", "SCC", "BK"]   # harmonized, Table I

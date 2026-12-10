@@ -12,6 +12,7 @@ VALID_LOCALIZATIONS = {
 }
 
 VALID_DIAGNOSES = {"AKIEC", "BCC", "BKL", "DF", "MEL", "NV", "VASC"}
+CASCADE_DIAGNOSES = {"MEL", "NEV", "BCC", "AK", "SCC", "BK"}
 
 class MetadataRequest(BaseModel):
     """
@@ -80,22 +81,29 @@ class PredictionResponse(BaseModel):
         description="Base64-encoded PNG string of the GradCAM heatmap overlay.",
         examples=["iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="]
     )
+    model: Optional[str] = Field("skinfusenet", description="Model identifier used for prediction.")
+    label: Optional[str] = Field(None, description="Cascade predicted label.")
+    probs: Optional[Dict[str, float]] = Field(None, description="Cascade class probabilities.")
+    stage_used: Optional[int] = Field(None, description="Cascade stage that produced the prediction (1 or 2).")
+    escalated: Optional[bool] = Field(None, description="Whether input was escalated to Stage 2.")
+    router_score: Optional[float] = Field(None, description="Cascade router score.")
+    threshold: Optional[float] = Field(None, description="Cascade escalation threshold tau.")
+    est_gflops: Optional[float] = Field(None, description="Estimated GFLOPs for this sample.")
+
     @field_validator("predicted_class")
     @classmethod
     def validate_predicted_class(cls, v: str) -> str:
         clean_cls = v.upper().strip()
-        if clean_cls not in VALID_DIAGNOSES:
-            raise ValueError(f"Invalid predicted class '{v}'. Must be one of {sorted(list(VALID_DIAGNOSES))}")
+        if clean_cls not in (VALID_DIAGNOSES | CASCADE_DIAGNOSES):
+            raise ValueError(f"Invalid predicted class '{v}'.")
         return clean_cls
 
     @field_validator("probabilities")
     @classmethod
     def validate_probabilities(cls, v: Dict[str, float]) -> Dict[str, float]:
         keys = set(k.upper() for k in v.keys())
-        if keys != VALID_DIAGNOSES:
-            missing = VALID_DIAGNOSES - keys
-            extra = keys - VALID_DIAGNOSES
-            raise ValueError(f"Probabilities dictionary mismatch. Missing: {missing}, Extra: {extra}")
+        if keys not in (VALID_DIAGNOSES, CASCADE_DIAGNOSES):
+            raise ValueError(f"Probabilities keys {sorted(keys)} do not match SkinFuseNet or Cascade classes.")
 
         for k, prob in v.items():
             if not (0.0 <= prob <= 1.0):

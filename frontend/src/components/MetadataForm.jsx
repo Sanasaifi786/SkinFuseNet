@@ -5,19 +5,24 @@ const LOCALIZATIONS = [
   "neck", "ear", "genital", "acral",
 ]
 
-function MetadataForm({ values, onChange }) {
+function MetadataForm({ values, onChange, optional = false }) {
   function handleChange(field, value) {
     onChange({ ...values, [field]: value })
   }
 
   return (
     <div className="w-full space-y-4">
-      <h3 className="text-sm font-medium text-gray-700">Patient Information</h3>
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-medium text-gray-700">Patient Information</h3>
+        {optional && (
+          <span className="text-xs text-slate-500">Optional for Cascade (missing fields masked cleanly)</span>
+        )}
+      </div>
 
       {/* Age */}
       <div>
         <label className="block text-sm text-gray-600 mb-1">
-          Age <span className="text-red-500">*</span>
+          Age {optional ? <span className="text-xs text-slate-400">(optional)</span> : <span className="text-red-500">*</span>}
         </label>
         <input
           type="number"
@@ -34,7 +39,7 @@ function MetadataForm({ values, onChange }) {
       {/* Sex */}
       <div>
         <label className="block text-sm text-gray-600 mb-1">
-          Sex <span className="text-red-500">*</span>
+          Sex {optional ? <span className="text-xs text-slate-400">(optional)</span> : <span className="text-red-500">*</span>}
         </label>
         <select
           value={values.sex}
@@ -42,16 +47,17 @@ function MetadataForm({ values, onChange }) {
           className="w-full border border-gray-300 rounded-lg px-3 py-2
                      text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
         >
-          <option value="">Select sex</option>
+          <option value="">{optional ? "Not provided" : "Select sex"}</option>
           <option value="male">Male</option>
           <option value="female">Female</option>
         </select>
       </div>
 
-      {/* Localization */}
+      {/* Localization / Region */}
       <div>
         <label className="block text-sm text-gray-600 mb-1">
-          Lesion Location <span className="text-red-500">*</span>
+          {optional ? "Anatomical Region" : "Lesion Location"}{" "}
+          {optional ? <span className="text-xs text-slate-400">(optional)</span> : <span className="text-red-500">*</span>}
         </label>
         <select
           value={values.localization}
@@ -59,7 +65,7 @@ function MetadataForm({ values, onChange }) {
           className="w-full border border-gray-300 rounded-lg px-3 py-2
                      text-sm focus:outline-none focus:ring-2 focus:ring-blue-400"
         >
-          <option value="">Select location</option>
+          <option value="">{optional ? "Not provided" : "Select location"}</option>
           {LOCALIZATIONS.map((loc) => (
             <option key={loc} value={loc}>
               {loc.charAt(0).toUpperCase() + loc.slice(1)}
